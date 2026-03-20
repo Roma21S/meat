@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Новый приход — Учёт мясной продукции</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+</head>
+<body class="bg-light">
+
+<nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+    <div class="container">
+        <a class="navbar-brand" href="{% url 'dashboard' %}">🥩 Учёт мясной продукции</a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#nav">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse" id="nav">
+            <ul class="navbar-nav me-auto">
+                <li class="nav-item">
+                    <a class="nav-link" href="{% url 'dashboard' %}">Главная</a>
+                </li>
+                {% if user.groups.all.0.name == 'Кладовщик' or user.is_superuser or user.groups.all.0.name == 'Администратор' %}
+                <li class="nav-item">
+                    <a class="nav-link active" href="{% url 'receipt_list' %}">Приходы</a>
+                </li>
+                {% endif %}
+                {% if user.groups.all.0.name == 'Менеджер смены' or user.is_superuser or user.groups.all.0.name == 'Администратор' %}
+                <li class="nav-item">
+                    <a class="nav-link" href="{% url 'writeoff_list' %}">Списания</a>
+                </li>
+                {% endif %}
+                {% if user.is_superuser or user.groups.all.0.name == 'Администратор' %}
+                <li class="nav-item">
+                    <a class="nav-link" href="{% url 'stock_report' %}">Отчёт</a>
+                </li>
+                {% endif %}
+            </ul>
+            <ul class="navbar-nav">
+                <li class="nav-item">
+                    <span class="nav-link text-light">
+                        {{ user.username }}
+                        {% if user.groups.all %}
+                        <span class="badge bg-secondary ms-1">{{ user.groups.all.0.name }}</span>
+                        {% endif %}
+                    </span>
+                </li>
+                {% if user.is_superuser or user.groups.all.0.name == 'Администратор' %}
+                <li class="nav-item">
+                    <a class="nav-link" href="/admin/">Админ</a>
+                </li>
+                {% endif %}
+                <li class="nav-item">
+                    <form method="post" action="{% url 'logout' %}" style="display:inline;">
+                        {% csrf_token %}
+                        <button type="submit" class="nav-link btn btn-link text-white p-0">
+                            Выйти
+                        </button>
+                    </form>
+                </li>
+            </ul>
+        </div>
+    </div>
+</nav>
+
+<div class="container mt-4">
+    <h4 class="mb-4">Оформление приходной накладной</h4>
+
+    <form method="post">
+        {% csrf_token %}
+
+        <div class="card mb-4">
+            <div class="card-header bg-dark text-white">Данные накладной</div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-4 mb-3">
+                        <label class="form-label fw-semibold">Дата</label>
+                        {{ form.date }}
+                        {% if form.date.errors %}
+                        <div class="text-danger small">{{ form.date.errors }}</div>
+                        {% endif %}
+                    </div>
+                    <div class="col-md-5 mb-3">
+                        <label class="form-label fw-semibold">Поставщик</label>
+                        {{ form.supplier }}
+                        {% if form.supplier.errors %}
+                        <div class="text-danger small">{{ form.supplier.errors }}</div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card mb-4">
+            <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+                <span>Позиции накладной</span>
+                <button type="button" class="btn btn-sm btn-light" id="add-item">
+                    + Добавить позицию
+                </button>
+            </div>
+            <div class="card-body p-0">
+                {{ formset.management_form }}
+                <table class="table mb-0" id="items-table">
+                    <thead class="table-secondary">
+                        <tr>
+                            <th>Продукция</th>
+                            <th>Количество</th>
+                            <th>Срок годности</th>
+                            <th>Цена за ед.</th>
+                            <th>Удалить</th>
+                        </tr>
+                    </thead>
+                    <tbody id="items-body">
+                        {% for item_form in formset %}
+                        <tr class="item-row">
+                            <td>{{ item_form.product }}</td>
+                            <td>{{ item_form.quantity }}</td>
+                            <td>{{ item_form.expiry_date }}</td>
+                            <td>{{ item_form.price_per_unit }}</td>
+                            <td>{{ item_form.DELETE }}</td>
+                            {% for hidden in item_form.hidden_fields %}{{ hidden }}{% endfor %}
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="d-flex gap-2">
+            <button type="submit" class="btn btn-success">Сохранить</button>
+            <a href="{% url 'receipt_list' %}" class="btn btn-outline-secondary">Отмена</a>
+        </div>
+    </form>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+    document.getElementById('add-item').addEventListener('click', function () {
+        const tbody = document.getElementById('items-body');
+        const totalForms = document.getElementById('id_items-TOTAL_FORMS');
+        const formNum = parseInt(totalForms.value);
+        const firstRow = tbody.querySelector('.item-row');
+        if (!firstRow) return;
+        const newRow = firstRow.cloneNode(true);
+        newRow.innerHTML = newRow.innerHTML.replace(/items-\d+-/g, 'items-' + formNum + '-');
+        newRow.querySelectorAll('input:not([type=checkbox]), select').forEach(el => el.value = '');
+        newRow.querySelectorAll('input[type=checkbox]').forEach(el => el.checked = false);
+        tbody.appendChild(newRow);
+        totalForms.value = formNum + 1;
+    });
+</script>
+</body>
+</html>
